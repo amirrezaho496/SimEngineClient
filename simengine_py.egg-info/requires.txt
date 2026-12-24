@@ -1,0 +1,15 @@
+numpy>=1.22
+
+[gym]
+gymnasium>=0.29
+
+[pettingzoo]
+pettingzoo>=1.24
+gymnasium>=0.29
+
+[rl]
+gymnasium>=0.29
+stable-baselines3>=2.2
+
+[vision]
+pillow>=10.0
