@@ -15,6 +15,12 @@ Requires-Dist: pettingzoo>=1.24; extra == "pettingzoo"
 Requires-Dist: gymnasium>=0.29; extra == "pettingzoo"
 Provides-Extra: vision
 Requires-Dist: pillow>=10.0; extra == "vision"
+Provides-Extra: test
+Requires-Dist: pytest>=7.4; extra == "test"
+Provides-Extra: dev
+Requires-Dist: pytest>=7.4; extra == "dev"
+Requires-Dist: pettingzoo>=1.24; extra == "dev"
+Requires-Dist: gymnasium>=0.29; extra == "dev"
 
 # simengine-py
 

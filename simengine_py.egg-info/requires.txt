@@ -1,5 +1,10 @@
 numpy>=1.22
 
+[dev]
+pytest>=7.4
+pettingzoo>=1.24
+gymnasium>=0.29
+
 [gym]
 gymnasium>=0.29
 
@@ -10,6 +15,9 @@ gymnasium>=0.29
 [rl]
 gymnasium>=0.29
 stable-baselines3>=2.2
+
+[test]
+pytest>=7.4
 
 [vision]
 pillow>=10.0

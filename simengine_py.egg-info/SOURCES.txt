@@ -10,3 +10,6 @@ simengine_py.egg-info/SOURCES.txt
 simengine_py.egg-info/dependency_links.txt
 simengine_py.egg-info/requires.txt
 simengine_py.egg-info/top_level.txt
+tests/test_camera_retry.py
+tests/test_pettingzoo_api.py
+tests/test_protocol.py
