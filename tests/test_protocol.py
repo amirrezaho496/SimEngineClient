@@ -1,4 +1,4 @@
-"""Unit tests for SimEngineRL_v4 (64B) and IMG1 (24B) binary protocol contracts."""
+"""Unit tests for SimEngineRL_v4 (64B), IMG1 (24B), and IMG2 (32B) binary protocol contracts."""
 
 from __future__ import annotations
 
@@ -7,10 +7,12 @@ import pytest
 from simengine.protocol import (
     HEADER_SIZE,
     HEADER_STRUCT,
+    IMG2_HEADER_SIZE,
+    IMG2_HEADER_STRUCT,
+    IMG2_MAGIC,
     IMG_HEADER_SIZE,
     IMG_HEADER_STRUCT,
     IMG_MAGIC,
-    NUMERIC_MAGIC,
     OFF_ACTION_DIM,
     OFF_ACTION_READY,
     OFF_AGENT_COUNT,
@@ -22,10 +24,14 @@ from simengine.protocol import (
     OFF_STATE_READY,
     OFF_STEP_COUNT,
     OFF_TOTAL_COLLISIONS,
+    NUMERIC_MAGIC,
     ProtocolError,
+    compute_img2_payload_size,
+    compute_img2_total_size,
     compute_offsets,
     parse_and_validate_header,
     parse_and_validate_image_header,
+    parse_and_validate_img2_header,
 )
 
 
@@ -50,7 +56,7 @@ def test_numeric_header_roundtrip_and_errors() -> None:
         parse_and_validate_header(HEADER_STRUCT.pack(NUMERIC_MAGIC, 99, 0, 0, 0, 0, 1, 1, 29, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 
 
-def test_image_header_roundtrip_and_errors() -> None:
+def test_image_header_img1_roundtrip_and_errors() -> None:
     assert IMG_HEADER_SIZE == 24
     raw = IMG_HEADER_STRUCT.pack(IMG_MAGIC, 1, 84, 84, 3, 12)
     assert parse_and_validate_image_header(raw) == (84, 84, 3, 12)
@@ -61,5 +67,17 @@ def test_image_header_roundtrip_and_errors() -> None:
     with pytest.raises(ProtocolError):
         parse_and_validate_image_header(IMG_HEADER_STRUCT.pack(0xCAFEBABE, 1, 84, 84, 3, 0))
 
+
+def test_image_header_img2_roundtrip_and_payload_math() -> None:
+    assert IMG2_HEADER_SIZE == 32
+    assert compute_img2_payload_size(2, 64, 64) == 24576
+    assert compute_img2_total_size(2, 64, 64) == 24608
+
+    raw = IMG2_HEADER_STRUCT.pack(IMG2_MAGIC, 2, 2, 64, 64, 3, 123456)
+    assert parse_and_validate_img2_header(raw) == (2, 64, 64, 3, 123456)
+
     with pytest.raises(ProtocolError):
-        parse_and_validate_image_header(IMG_HEADER_STRUCT.pack(IMG_MAGIC, 2, 84, 84, 3, 0))
+        parse_and_validate_img2_header(IMG2_HEADER_STRUCT.pack(0xDEADBEEF, 2, 2, 64, 64, 3, 0))
+
+    with pytest.raises(ProtocolError):
+        parse_and_validate_img2_header(IMG2_HEADER_STRUCT.pack(IMG2_MAGIC, 9, 2, 64, 64, 3, 0))

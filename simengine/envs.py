@@ -38,9 +38,8 @@ def _require_gym() -> None:
 class SimEngineGymEnv(gym.Env if _HAS_GYM else object):  # type: ignore[misc]
     """
     Standard Gymnasium single-agent wrapper around `SimEngineClient`.
-    Compatible with Stable-Baselines3:
-      - `PPO("MlpPolicy", env)` when `include_image=False`
-      - `PPO("MultiInputPolicy", env)` when `include_image=True`
+    Compatible with Stable-Baselines3 `MlpPolicy` (`include_image=False`)
+    and `MultiInputPolicy` (`include_image=True`).
     """
 
     metadata = {"render_modes": []}
@@ -75,7 +74,12 @@ class SimEngineGymEnv(gym.Env if _HAS_GYM else object):  # type: ignore[misc]
         if include_image:
             if image_shape is None:
                 frame = self.client.read_camera()
-                image_shape = frame.shape if frame is not None else (128, 128, 3)
+                if frame is not None and frame.ndim == 4:
+                    image_shape = frame[min(agent_index, frame.shape[0] - 1)].shape
+                elif frame is not None and frame.ndim == 3:
+                    image_shape = frame.shape
+                else:
+                    image_shape = (128, 128, 3)
             self._image_shape = image_shape
             self.observation_space = spaces.Dict(
                 {
@@ -92,6 +96,8 @@ class SimEngineGymEnv(gym.Env if _HAS_GYM else object):  # type: ignore[misc]
             return vec
         if image is None:
             image = self.client.read_camera()
+        if image is not None and image.ndim == 4:
+            image = image[min(self.agent_index, image.shape[0] - 1)]
         if image is None or (self._image_shape is not None and image.shape != self._image_shape):
             image = np.zeros(self._image_shape or (128, 128, 3), dtype=np.uint8)
         return {"vector": vec, "image": image}
@@ -117,25 +123,76 @@ class SimEngineGymEnv(gym.Env if _HAS_GYM else object):  # type: ignore[misc]
 class SimEngineParallelEnv(_PZParallelEnv):  # type: ignore[misc]
     """
     Multi-agent ParallelEnv wrapper around `SimEngineClient`.
-    Works natively with PettingZoo when installed, and degrades cleanly without a hard dependency.
+    Supports optional `include_image=True` for IMG1/IMG2 multi-agent vision.
     """
 
-    metadata = {"name": "simengine_parallel_v1"}
+    metadata = {"name": "simengine_parallel_v2"}
 
-    def __init__(self, map_name: str = DEFAULT_MAP_NAME, camera: bool = False, connect_timeout: float = 25.0) -> None:
-        self.client = SimEngineClient(map_name=map_name, camera=camera, connect_timeout=connect_timeout)
+    def __init__(
+        self,
+        map_name: str = DEFAULT_MAP_NAME,
+        camera: bool = False,
+        include_image: bool = False,
+        image_shape: Optional[Tuple[int, int, int]] = None,
+        connect_timeout: float = 25.0,
+    ) -> None:
+        self.include_image = include_image or camera
+        self.client = SimEngineClient(
+            map_name=map_name,
+            camera=self.include_image,
+            connect_timeout=connect_timeout,
+        )
         self.possible_agents: List[str] = list(self.client.agent_ids)
         self.agents: List[str] = list(self.possible_agents)
 
+        if self.include_image and image_shape is None:
+            frame = self.client.read_camera()
+            if frame is not None and frame.ndim == 4:
+                image_shape = frame.shape[1:]
+            elif frame is not None and frame.ndim == 3:
+                image_shape = frame.shape
+            else:
+                image_shape = (64, 64, 3)
+        self._image_shape = image_shape
+
         if _HAS_GYM:
-            self.observation_spaces = {
+            vec_spaces = {
                 aid: spaces.Box(low=-np.inf, high=np.inf, shape=(self.client.obs_dim,), dtype=np.float32)
                 for aid in self.possible_agents
             }
+            if self.include_image and self._image_shape is not None:
+                self.observation_spaces = {
+                    aid: spaces.Dict(
+                        {
+                            "obs": vec_spaces[aid],
+                            "image": spaces.Box(low=0, high=255, shape=self._image_shape, dtype=np.uint8),
+                        }
+                    )
+                    for aid in self.possible_agents
+                }
+            else:
+                self.observation_spaces = vec_spaces
             self.action_spaces = {
                 aid: spaces.Box(low=-1.0, high=1.0, shape=(self.client.action_dim,), dtype=np.float32)
                 for aid in self.possible_agents
             }
+
+    def _pack_obs(self, obs_dict: Dict[str, np.ndarray], frame: Optional[np.ndarray]) -> Dict[str, Any]:
+        if not self.include_image:
+            return obs_dict
+        if frame is None:
+            frame = self.client.read_camera()
+        out: Dict[str, Any] = {}
+        fallback_shape = self._image_shape or (64, 64, 3)
+        for i, aid in enumerate(self.possible_agents):
+            if frame is not None and frame.ndim == 4 and i < frame.shape[0]:
+                img = frame[i]
+            elif frame is not None and frame.ndim == 3:
+                img = frame
+            else:
+                img = np.zeros(fallback_shape, dtype=np.uint8)
+            out[aid] = {"obs": obs_dict[aid], "image": img}
+        return out
 
     def observation_space(self, agent: str):
         _require_gym()
@@ -149,14 +206,14 @@ class SimEngineParallelEnv(_PZParallelEnv):  # type: ignore[misc]
         self.agents = list(self.possible_agents)
         obs = self.client.reset()
         infos = {aid: {} for aid in self.agents}
-        return obs, infos
+        return self._pack_obs(obs, None), infos
 
     def step(self, actions: Dict[str, np.ndarray]):
         res = self.client.step(actions)
         infos = {aid: dict(res.infos) for aid in self.possible_agents}
         if all(res.terminated.get(aid, False) or res.truncated.get(aid, False) for aid in self.possible_agents):
             self.agents = []
-        return res.obs, res.rewards, res.terminated, res.truncated, infos
+        return self._pack_obs(res.obs, res.image), res.rewards, res.terminated, res.truncated, infos
 
     def close(self) -> None:
         self.client.close()
