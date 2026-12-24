@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "simengine-py"
+version = "1.0.0"
+description = "Standalone, version-tolerant Python SDK for SimEngine (SimEngineRL_v4 + optional IMG1 vision channel)."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "numpy>=1.22",
+]
+
+[project.optional-dependencies]
+gym = ["gymnasium>=0.29"]
+rl = ["gymnasium>=0.29", "stable-baselines3>=2.2"]
+pettingzoo = ["pettingzoo>=1.24", "gymnasium>=0.29"]
+vision = ["pillow>=10.0"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["simengine*"]
